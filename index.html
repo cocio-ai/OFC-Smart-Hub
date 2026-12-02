@@ -1063,7 +1063,7 @@
   }
 
   function generateReport() {
-    let out = "【店舗別実績】\n", tQ=0, tA=0, cnt=0;
+    let out = "【店舗別実績】\n", tQ=0, tA=0, cnt=0; const bothFilled = [];
     document.querySelectorAll('.report-row-item').forEach(r => {
       const n = r.querySelector('.r-name').value; 
       const q = r.querySelector('.r-qty').value; 
@@ -1073,12 +1073,14 @@
       if(q || a || ka) { 
         let amtStr = "";
         let rowAmt = 0;
-        const yen = parseInt(a) || 0;
-        const sen = ka ? Math.round(parseFloat(ka) * 1000) : 0;
-        rowAmt = yen + sen;
-        if (ka && a) amtStr = `${yen.toLocaleString()}円＋${ka}千円`;
-        else if (ka) amtStr = `${ka}千円`;
-        else if (a) amtStr = `${yen.toLocaleString()}円`;
+        if (ka) {
+          amtStr = `${ka}千円`;
+          rowAmt = parseFloat(ka) * 1000;
+          if (a) bothFilled.push(n);
+        } else if (a) {
+          amtStr = `${parseInt(a).toLocaleString()}円`;
+          rowAmt = parseInt(a);
+        }
         out += `・${n}：${q||0}個 ${amtStr ? '('+amtStr+')' : ''}\n`; 
         tQ += parseInt(q)||0; 
         tA += rowAmt; 
@@ -1088,6 +1090,7 @@
     if(cnt > 0) { out += `\n■ 合計：${tQ}個 / ${tA.toLocaleString()}円\n■ 平均：${(tQ/cnt).toFixed(1)}個 / ${Math.round(tA/cnt).toLocaleString()}円`; } 
     else { out += "\n※実績が入力されていません。"; }
     document.getElementById('report-output').value = out;
+    if(bothFilled.length) alert('【注意】' + bothFilled.join('、') + ' は「円」と「千円」の両方が入力されています。千円を優先して計算しました。');
   }
 
   function handleGenPhoto(e) {
