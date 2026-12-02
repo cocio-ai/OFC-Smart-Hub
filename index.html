@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>OFC Smart Hub v2.6</title>
+<title>OFC Smart Hub v2.7</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0" rel="stylesheet" />
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -189,7 +189,7 @@
 
 <header>
   <div>
-    <h1 class="brand-title">OFC Smart Hub <span style="font-size:12px; background:var(--primary); color:white; padding:2px 6px; border-radius:4px; vertical-align:middle;">v2.6</span></h1>
+    <h1 class="brand-title">OFC Smart Hub <span style="font-size:12px; background:var(--primary); color:white; padding:2px 6px; border-radius:4px; vertical-align:middle;">v2.7</span></h1>
     <div class="brand-sub">FIELD MANAGEMENT SYSTEM</div>
   </div>
   <span class="material-symbols-rounded" style="color:var(--primary); font-size:28px;">storefront</span>
@@ -212,6 +212,15 @@
     <label style="display:block; font-size:14px; font-weight:700; margin-bottom:8px;">担当店舗（改行区切り）</label>
     <textarea id="setting-stores" rows="6">尾張旭晴丘町池上店&#10;A店&#10;B店</textarea>
     <button type="button" class="btn" style="margin-top:16px;" onclick="saveSettings()">設定を保存して反映</button>
+    <div style="margin-top:24px; border-top:1px solid var(--border); padding-top:16px;">
+      <label style="display:block; font-size:14px; font-weight:700; margin-bottom:8px;">データのバックアップ</label>
+      <div style="font-size:12px; color:var(--text-sub); margin-bottom:8px;">設定・タスク・案内・下書きをまとめてファイルに保存します。端末を替えるときは、先に書き出して、新しい端末で読み込んでください。</div>
+      <div class="flex-row">
+        <button type="button" class="btn btn-outline flex-1" style="background:white;" onclick="exportBackup()">📤 書き出し</button>
+        <button type="button" class="btn btn-outline flex-1" style="background:white;" onclick="document.getElementById('backup-file').click()">📥 読み込み</button>
+        <input type="file" id="backup-file" accept=".json,application/json" style="display:none;" onchange="importBackup(event)">
+      </div>
+    </div>
   </div>
 </div>
 
@@ -303,6 +312,7 @@
     <div class="flex-row" style="margin-bottom:0;">
       <button type="button" class="btn flex-1" style="background:#1f2937; padding:10px; font-size:13px;" onclick="saveHistory()">入力内容を保存</button>
       <button type="button" class="btn btn-outline flex-1" style="background:white; padding:10px; font-size:13px;" onclick="loadHistory()">保存データを復元</button>
+      <button type="button" class="btn btn-outline flex-1" style="background:white; padding:10px; font-size:13px;" onclick="copyLastWeek()">先週分をコピー</button>
     </div>
   </div>
 
@@ -467,6 +477,7 @@
       e.stopPropagation();
       const id = delTaskBtn.getAttribute('data-id');
       if (id) {
+        if(!confirm('このタスクを削除しますか？')) return;
         tasks = tasks.filter(x => String(x.id) !== String(id));
         saveT();
         renderTasks();
@@ -480,6 +491,7 @@
       e.stopPropagation();
       const idx = parseInt(delRoutineBtn.getAttribute('data-idx'), 10);
       if (!isNaN(idx)) {
+        if(!confirm('この定型タスクを削除しますか？')) return;
         routines.splice(idx, 1);
         saveRoutines();
       }
@@ -492,8 +504,10 @@
       e.stopPropagation();
       const box = delRowBtn.closest('.input-group-box');
       if (box) {
+        if(!confirm('この行を削除しますか？')) return;
         box.remove();
         updatePreview();
+        autoSaveGuide();
       }
       return;
     }
@@ -525,6 +539,9 @@
     saveSettings(true);
     renderRoutines();
     initDragAndDrop();
+    if(localStorage.getItem('ofc_guide_state_v2')) loadHistory(true);
+    restoreReportDraft();
+    restoreDailyDraft();
     updatePreview();
   };
 
@@ -538,7 +555,7 @@
     if(id==='tab1') updChartsSafe(); 
     if(id==='tab2') updatePreview();
   }
-  function fmtD(d) { return isNaN(d) ? "" : d.toISOString().split('T')[0]; }
+  function fmtD(d) { if(!d || isNaN(d)) return ""; const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), dd=String(d.getDate()).padStart(2,'0'); return `${y}-${m}-${dd}`; }
 
   // ==========================================
   // ⚙️ 設定 (店舗)
@@ -568,6 +585,7 @@
     const dC = document.getElementById('dr-stores-checkboxes'); dC.innerHTML = '';
     assignedStores.forEach(s=>{ dC.insertAdjacentHTML('beforeend', `<label class="checkbox-chip"><input type="checkbox" class="dr-store-chk" value="${s}"> ${s}</label>`); });
     
+    restoreReportDraft();
     renderTasks(); 
     if(!init) { 
       alert("設定を保存しました"); 
@@ -644,7 +662,7 @@
           <div style="font-weight:700; font-size:15px; margin-bottom:8px;">${t.text}</div>
           <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px;">
             <span style="font-weight:700; color:var(--primary);">${t.target}</span>
-            <span style="background:var(--border); padding:2px 6px; border-radius:4px;">${t.deadline||'未定'}</span>
+            <span style="padding:2px 6px; border-radius:4px; ${(t.deadline && st!=='done' && t.deadline < fmtD(new Date())) ? 'background:#fee2e2; color:#b91c1c; font-weight:700;' : 'background:var(--border);'}">${(t.deadline && st!=='done' && t.deadline < fmtD(new Date())) ? '⚠ ' : ''}${t.deadline||'未定'}</span>
           </div>
           <div class="task-actions">
             <button type="button" class="js-del-task" data-id="${t.id}" aria-label="削除"><span class="material-symbols-rounded" style="font-size:20px;">delete</span></button>
@@ -816,7 +834,7 @@
     </div>`); 
   }
 
-  function saveHistory() {
+  function saveHistory(silent=false) {
     const state = {
       baseDate: document.getElementById('base-date').value,
       sales: Array.from(document.querySelectorAll('.sale-item')).map(r=>({s:r.querySelector('.s-s').value, e:r.querySelector('.s-e').value, n:r.querySelector('.s-n').value})),
@@ -828,42 +846,58 @@
       memo: document.getElementById('memo-input').value
     };
     localStorage.setItem('ofc_guide_state_v2', JSON.stringify(state));
-    alert("現在の入力内容をすべて保存しました。");
+    if(!silent) alert("現在の入力内容をすべて保存しました。");
   }
 
-  function loadHistory() {
-    const saved = localStorage.getItem('ofc_guide_state_v2');
-    if(!saved) return alert("保存されたデータがありません。");
-    const st = JSON.parse(saved);
-    
+  let guideSaveTimer = null;
+  function autoSaveGuide() {
+    clearTimeout(guideSaveTimer);
+    guideSaveTimer = setTimeout(() => saveHistory(true), 600);
+  }
+
+  function applyGuideState(st) {
     if(st.baseDate) document.getElementById('base-date').value = st.baseDate;
     document.getElementById('memo-input').value = st.memo || '';
-
     document.getElementById('sale-inputs').innerHTML = '';
     (st.sales && st.sales.length ? st.sales : [{}]).forEach(d => addSaleRow(d));
-
     document.getElementById('event-inputs').innerHTML = '';
     (st.events && st.events.length ? st.events : [{}]).forEach(d => addEventRow(d));
-
     document.getElementById('plaichi-inputs').innerHTML = '';
     (st.plaichis && st.plaichis.length ? st.plaichis : [{}]).forEach(d => addPlaichiRow(d));
-
     document.getElementById('app-inputs').innerHTML = '';
     (st.apps && st.apps.length ? st.apps : [{}]).forEach(d => addAppRow(d));
-
     document.getElementById('focus-inputs').innerHTML = '';
     (st.focuses && st.focuses.length ? st.focuses : [{}]).forEach(d => addFocusRow(d));
-
     document.getElementById('special-inputs').innerHTML = '';
     (st.specials && st.specials.length ? st.specials : [{}]).forEach(d => addSpecialRow(d));
-
     updatePreview();
-    alert("保存データを復元しました。");
+  }
+
+  function copyLastWeek() {
+    const saved = localStorage.getItem('ofc_guide_state_v2');
+    if(!saved) return alert("コピー元の保存データがありません。先に「入力内容を保存」を押してください。");
+    if(!confirm('保存データを読み込み、日付を7日後へずらして反映しますか？（現在の入力は上書きされます）')) return;
+    const st = JSON.parse(saved);
+    const shift = s => { if(!s) return s; const p = s.split('-').map(Number); const d = new Date(p[0], p[1]-1, p[2]); d.setDate(d.getDate() + 7); return fmtD(d); };
+    if(st.baseDate) st.baseDate = shift(st.baseDate);
+    (st.sales || []).forEach(x => { x.s = shift(x.s); x.e = shift(x.e); });
+    (st.events || []).forEach(x => { if(x.d) x.d = shift(x.d); });
+    applyGuideState(st);
+    saveHistory(true);
+    alert('先週分をコピーしました（日付は+7日）。プライチ・アプリ販促の期間テキストは必要に応じて直してください。');
+  }
+
+  function loadHistory(silent=false) {
+    const saved = localStorage.getItem('ofc_guide_state_v2');
+    if(!saved) { if(!silent) alert("保存されたデータがありません。"); return; }
+    if(!silent && !confirm('保存データを復元しますか？（現在の入力は上書きされます）')) return;
+    applyGuideState(JSON.parse(saved));
+    if(!silent) alert("保存データを復元しました。");
   }
 
   function updatePreview() {
     const bStr = document.getElementById('base-date').value; if(!bStr) return;
-    const b = new Date(bStr); if(isNaN(b)) return;
+    const bp = bStr.split('-').map(Number); const b = new Date(bp[0], bp[1]-1, bp[2]); if(isNaN(b)) return;
     
     const d = b.getDay(); const mon = new Date(b); mon.setDate(b.getDate() - d + (d===0?-6:1));
     const sun2 = new Date(mon); sun2.setDate(mon.getDate()+13);
@@ -1039,13 +1073,12 @@
       if(q || a || ka) { 
         let amtStr = "";
         let rowAmt = 0;
-        if (ka) {
-          amtStr = `${ka}千円`;
-          rowAmt = parseFloat(ka) * 1000;
-        } else if (a) {
-          amtStr = `${parseInt(a).toLocaleString()}円`;
-          rowAmt = parseInt(a);
-        }
+        const yen = parseInt(a) || 0;
+        const sen = ka ? Math.round(parseFloat(ka) * 1000) : 0;
+        rowAmt = yen + sen;
+        if (ka && a) amtStr = `${yen.toLocaleString()}円＋${ka}千円`;
+        else if (ka) amtStr = `${ka}千円`;
+        else if (a) amtStr = `${yen.toLocaleString()}円`;
         out += `・${n}：${q||0}個 ${amtStr ? '('+amtStr+')' : ''}\n`; 
         tQ += parseInt(q)||0; 
         tA += rowAmt; 
@@ -1073,6 +1106,7 @@
           const dataUrl = canvas.toDataURL('image/jpeg', 0.7); 
           genPhotos.push({id: Date.now()+Math.random(), url: dataUrl});
           renderGenPhotos();
+          collectDailyDraft();
         }
         img.src = event.target.result;
       }
@@ -1081,7 +1115,7 @@
     e.target.value = '';
   }
   
-  function delGenPhoto(id) { genPhotos = genPhotos.filter(x => x.id !== id); renderGenPhotos(); }
+  function delGenPhoto(id) { genPhotos = genPhotos.filter(x => x.id !== id); renderGenPhotos(); collectDailyDraft(); }
   function renderGenPhotos() {
     const g = document.getElementById('g-photo-grid'); g.innerHTML = '';
     genPhotos.forEach(p => { g.insertAdjacentHTML('beforeend', `<div class="photo-thumb"><img src="${p.url}"><button type="button" class="del-btn" onclick="delGenPhoto(${p.id})"><span class="material-symbols-rounded">close</span></button></div>`); });
@@ -1091,21 +1125,28 @@
     const stores = Array.from(document.querySelectorAll('.dr-store-chk:checked')).map(cb=>cb.value).join('、');
     let out = `店名\n${stores || '未選択'}\n\n打ち合わせ内容\n`;
     const nums = ['①','②','③','④','⑤'];
-    for(let i=1; i<=5; i++) {
+    let mLines = [];
+    for(let i=1; i<=4; i++) {
       const el = document.getElementById('m'+i);
-      const val = el ? el.value : '';
-      out += `${nums[i-1]}　　　：${val}\n`;
+      const val = el ? el.value.trim() : '';
+      if(val) mLines.push(val);
     }
+    if(mLines.length) { mLines.forEach((v, i) => { out += `${nums[i]}　　　：${v}\n`; }); }
+    else { out += `（なし）\n`; }
     out += `\n`;
     const buildExcelList = (title, prefix) => {
       let res = `${title}\n`;
+      let rows = [];
       for(let i=1; i<=3; i++) {
         const nEl = document.getElementById(`${prefix}${i}_n`);
         const vEl = document.getElementById(`${prefix}${i}_v`);
-        const n = nEl ? nEl.value : '';
-        const v = vEl ? vEl.value : '';
-        res += `${nums[i-1]} ${n ? n : '          '} 実績：${v}\n`;
+        if(!nEl && !vEl) break;
+        const n = nEl ? nEl.value.trim() : '';
+        const v = vEl ? vEl.value.trim() : '';
+        if(n || v) rows.push({n, v});
       }
+      if(rows.length) { rows.forEach((r, i) => { res += `${nums[i]} ${r.n} 実績：${r.v}\n`; }); }
+      else { res += `（なし）\n`; }
       return res + `\n`;
     };
     out += buildExcelList('セール検証', 's'); out += buildExcelList('重点単品', 'f');
@@ -1113,6 +1154,83 @@
     if(genPhotos.length > 0) { out += `\n\n※展開状況等、写真 ${genPhotos.length}枚 添付あり`; }
     document.getElementById('dr-final-output').value = out;
   }
+
+  // ===== 下書き自動保存（実績報告） =====
+  function collectReportDraft() {
+    const d = {};
+    document.querySelectorAll('.report-row-item').forEach(r => {
+      const n = r.querySelector('.r-name').value;
+      d[n] = { q: r.querySelector('.r-qty').value, a: r.querySelector('.r-amt').value, ka: r.querySelector('.r-k-amt').value };
+    });
+    try { localStorage.setItem('ofc_report_draft_v1', JSON.stringify(d)); } catch(e) {}
+  }
+  function restoreReportDraft() {
+    const s = localStorage.getItem('ofc_report_draft_v1'); if(!s) return;
+    let d; try { d = JSON.parse(s); } catch(e) { return; }
+    document.querySelectorAll('.report-row-item').forEach(r => {
+      const v = d[r.querySelector('.r-name').value]; if(!v) return;
+      r.querySelector('.r-qty').value = v.q || '';
+      r.querySelector('.r-amt').value = v.a || '';
+      r.querySelector('.r-k-amt').value = v.ka || '';
+    });
+  }
+
+  // ===== 下書き自動保存（日報） =====
+  const DAILY_FIELDS = ['m1','m2','m3','m4','s1_n','s1_v','s2_n','s2_v','f1_n','f1_v','f2_n','f2_v','dr-memos'];
+  function collectDailyDraft() {
+    const d = { fields: {}, stores: Array.from(document.querySelectorAll('.dr-store-chk:checked')).map(cb => cb.value), photos: genPhotos };
+    DAILY_FIELDS.forEach(id => { const el = document.getElementById(id); if(el) d.fields[id] = el.value; });
+    try { localStorage.setItem('ofc_daily_draft_v1', JSON.stringify(d)); }
+    catch(e) { d.photos = []; try { localStorage.setItem('ofc_daily_draft_v1', JSON.stringify(d)); } catch(e2) {} }
+  }
+  function restoreDailyDraft() {
+    const s = localStorage.getItem('ofc_daily_draft_v1'); if(!s) return;
+    let d; try { d = JSON.parse(s); } catch(e) { return; }
+    DAILY_FIELDS.forEach(id => { const el = document.getElementById(id); if(el && d.fields && d.fields[id] !== undefined) el.value = d.fields[id]; });
+    if(d.stores) document.querySelectorAll('.dr-store-chk').forEach(cb => { cb.checked = d.stores.includes(cb.value); });
+    if(d.photos && d.photos.length) { genPhotos = d.photos; renderGenPhotos(); }
+  }
+  let draftTimer = null;
+  function scheduleDraftSave() { clearTimeout(draftTimer); draftTimer = setTimeout(() => { collectReportDraft(); collectDailyDraft(); }, 500); }
+
+  // ===== バックアップ =====
+  const BACKUP_KEYS = ['ofc_s_pro','ofc_t_pro','ofc_routines_pro','ofc_guide_state_v2','ofc_report_draft_v1','ofc_daily_draft_v1'];
+  function exportBackup() {
+    const data = {};
+    BACKUP_KEYS.forEach(k => { const v = localStorage.getItem(k); if(v !== null) data[k] = v; });
+    const blob = new Blob([JSON.stringify({ app: 'OFC Smart Hub', version: '2.7', exportedAt: new Date().toISOString(), data }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'ofc-backup-' + fmtD(new Date()) + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  function importBackup(ev) {
+    const f = ev.target.files && ev.target.files[0]; if(!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const obj = JSON.parse(reader.result);
+        const data = obj.data || obj;
+        let n = 0;
+        BACKUP_KEYS.forEach(k => { if(typeof data[k] === 'string') { localStorage.setItem(k, data[k]); n++; } });
+        if(!n) { alert('バックアップファイルの形式が違うようです。'); return; }
+        alert('バックアップを読み込みました。再読み込みします。');
+        location.reload();
+      } catch(e) { alert('読み込みに失敗しました。ファイルを確認してください。'); }
+    };
+    reader.readAsText(f);
+    ev.target.value = '';
+  }
+
+  document.addEventListener('input', function(e) {
+    if(e.target.closest && e.target.closest('#tab2')) autoSaveGuide();
+    if(e.target.closest && (e.target.closest('#tab3') || e.target.closest('#tab4'))) scheduleDraftSave();
+  });
+  document.addEventListener('change', function(e) {
+    if(e.target.closest && e.target.closest('#tab2')) autoSaveGuide();
+    if(e.target.closest && (e.target.closest('#tab3') || e.target.closest('#tab4'))) scheduleDraftSave();
+  });
 
   function copyText(id) { const el = document.getElementById(id); if(!el.value) return; el.select(); document.execCommand('copy'); alert("テキストをコピーしました！"); }
 </script>
