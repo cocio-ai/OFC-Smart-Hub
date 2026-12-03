@@ -174,6 +174,7 @@
       overflow: visible !important;
     }
     #print-area {
+      transform: none !important;
       width: 100% !important;
       min-height: auto !important;
       padding: 0 !important;
@@ -587,10 +588,10 @@
       rL.insertAdjacentHTML('beforeend', `
       <div class="excel-row report-row-item" style="background:var(--surface);">
         <span style="width:auto; color:var(--primary);"><span class="material-symbols-rounded" style="font-size:18px;">store</span></span>
-        <input type="text" class="r-name" value="${s}" readonly style="flex:1; background:transparent; font-weight:700; font-size:14px !important;">
-        <input type="number" class="r-qty" placeholder="個" style="width:55px; text-align:right; font-size:14px !important; padding:8px 4px;">
-        <input type="number" class="r-amt" placeholder="円" style="width:65px; text-align:right; font-size:14px !important; padding:8px 4px;">
-        <input type="number" step="any" class="r-k-amt" placeholder="千円" style="width:65px; text-align:right; font-size:14px !important; padding:8px 4px; border:1px solid var(--accent);">
+        <input type="text" class="r-name" value="${s}" readonly style="flex:1; background:transparent; font-weight:700; font-size:16px !important;">
+        <input type="number" class="r-qty" placeholder="個" style="width:55px; text-align:right; font-size:16px !important; padding:8px 4px;">
+        <input type="number" class="r-amt" placeholder="円" style="width:65px; text-align:right; font-size:16px !important; padding:8px 4px;">
+        <input type="number" step="any" class="r-k-amt" placeholder="千円" style="width:65px; text-align:right; font-size:16px !important; padding:8px 4px; border:1px solid var(--accent);">
       </div>`);
     });
       
@@ -617,7 +618,7 @@
     let l = '';
     routines.forEach((r, i) => {
       l += `<div class="excel-row" style="margin-bottom:6px;">
-        <input type="text" value="${r}" readonly style="flex:1; margin:0; border:none; background:transparent; font-size:14px !important;">
+        <input type="text" value="${r}" readonly style="flex:1; margin:0; border:none; background:transparent; font-size:16px !important;">
         <button type="button" class="js-del-routine" data-idx="${i}">削除</button>
       </div>`;
     });
@@ -970,7 +971,29 @@
 
     // A4・1枚の高さ(1067px)を超える場合は自動縮小して1枚に収める
     fitToSingleA4();
+    fitPreviewToWidth();
   }
+
+  // スマホ幅ではA4プレビュー全体が見えるよう表示だけを縮小する（生成画像・印刷には影響しない）
+  function fitPreviewToWidth() {
+    const wrap = document.querySelector('.preview-wrapper');
+    const paper = document.getElementById('print-area');
+    if(!wrap || !paper) return;
+    paper.style.transform = '';
+    paper.style.margin = '';
+    wrap.style.height = '';
+    wrap.style.overflowX = 'auto';
+    const avail = wrap.clientWidth - 32;
+    if(avail > 0 && avail < 794) {
+      const sc = avail / 794;
+      paper.style.transform = 'scale(' + sc + ')';
+      paper.style.transformOrigin = 'top left';
+      paper.style.margin = '0';
+      wrap.style.height = (1123 * sc + 32) + 'px';
+      wrap.style.overflowX = 'hidden';
+    }
+  }
+  window.addEventListener('resize', fitPreviewToWidth);
 
   function fitToSingleA4() {
     const inner = document.getElementById('a4-inner');
@@ -1009,6 +1032,8 @@
     clone.style.top = '0';
     clone.style.width = '794px';
     clone.style.height = '1123px';
+    clone.style.transform = 'none';
+    clone.style.margin = '0';
     document.body.appendChild(clone);
 
     html2canvas(clone, {
