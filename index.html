@@ -399,6 +399,11 @@
       <button type="button" class="btn btn-outline flex-1" style="color:white; border-color:white;" onclick="copyText('report-output')">コピー</button>
       <button type="button" class="btn flex-1" style="background:var(--primary);" onclick="shareText('report-output')">LINE等で共有</button>
     </div>
+    <div class="flex-row" style="margin-top:8px;">
+      <button type="button" class="btn flex-1" style="background:#00885a;" onclick="markReportDone()">✓ 報告済みにする</button>
+      <button type="button" class="btn btn-outline flex-1" style="color:white; border-color:white;" onclick="clearReportInputs()">入力をクリア</button>
+    </div>
+    <div id="report-history" style="margin-top:12px;"></div>
   </div>
 </div>
 
@@ -458,6 +463,11 @@
       <button type="button" class="btn btn-outline flex-1" style="color:white; border-color:white;" onclick="copyText('dr-final-output')">コピー</button>
       <button type="button" class="btn flex-1" style="background:var(--primary);" onclick="shareText('dr-final-output')">LINE/メールで送る</button>
     </div>
+    <div class="flex-row" style="margin-top:8px;">
+      <button type="button" class="btn flex-1" style="background:#00885a;" onclick="markDailyDone()">✓ 報告済みにする</button>
+      <button type="button" class="btn btn-outline flex-1" style="color:white; border-color:white;" onclick="clearDailyInputs()">入力をクリア</button>
+    </div>
+    <div id="daily-history" style="margin-top:12px;"></div>
   </div>
 </div>
 
@@ -542,6 +552,8 @@
     if(localStorage.getItem('ofc_guide_state_v2')) loadHistory(true);
     restoreReportDraft();
     restoreDailyDraft();
+    renderHistory('ofc_report_history_v1', 'report-history');
+    renderHistory('ofc_daily_history_v1', 'daily-history');
     updatePreview();
   };
 
@@ -1197,7 +1209,7 @@
   function scheduleDraftSave() { clearTimeout(draftTimer); draftTimer = setTimeout(() => { collectReportDraft(); collectDailyDraft(); }, 500); }
 
   // ===== バックアップ =====
-  const BACKUP_KEYS = ['ofc_s_pro','ofc_t_pro','ofc_routines_pro','ofc_guide_state_v2','ofc_report_draft_v1','ofc_daily_draft_v1'];
+  const BACKUP_KEYS = ['ofc_s_pro','ofc_t_pro','ofc_routines_pro','ofc_guide_state_v2','ofc_report_draft_v1','ofc_daily_draft_v1','ofc_report_history_v1','ofc_daily_history_v1'];
   function exportBackup() {
     const data = {};
     BACKUP_KEYS.forEach(k => { const v = localStorage.getItem(k); if(v !== null) data[k] = v; });
@@ -1234,6 +1246,53 @@
     if(e.target.closest && e.target.closest('#tab2')) autoSaveGuide();
     if(e.target.closest && (e.target.closest('#tab3') || e.target.closest('#tab4'))) scheduleDraftSave();
   });
+
+  // ===== 報告済み・クリア =====
+  function clearReportInputs(skipConfirm=false) {
+    if(!skipConfirm && !confirm('実績報告の入力をすべてクリアしますか？')) return;
+    document.querySelectorAll('.report-row-item').forEach(r => { r.querySelector('.r-qty').value=''; r.querySelector('.r-amt').value=''; r.querySelector('.r-k-amt').value=''; });
+    document.getElementById('report-output').value = '';
+    try { localStorage.removeItem('ofc_report_draft_v1'); } catch(e) {}
+  }
+  function pushHistory(key, text) {
+    let h = []; try { h = JSON.parse(localStorage.getItem(key) || '[]'); } catch(e) {}
+    h.unshift({ at: new Date().toISOString(), text: text });
+    h = h.slice(0, 30);
+    try { localStorage.setItem(key, JSON.stringify(h)); } catch(e) {}
+  }
+  function fmtDateTime(iso) { const d = new Date(iso); return (d.getMonth()+1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
+  function renderHistory(key, elId) {
+    const el = document.getElementById(elId); if(!el) return;
+    let h = []; try { h = JSON.parse(localStorage.getItem(key) || '[]'); } catch(e) {}
+    if(!h.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div style="font-size:12px; font-weight:700; margin-bottom:6px;">報告履歴（新しい順・最大10件表示）</div>' + h.slice(0, 10).map(x => '<details style="margin-bottom:6px;"><summary style="font-size:12px; cursor:pointer;">' + fmtDateTime(x.at) + ' 報告済み</summary><pre style="white-space:pre-wrap; font-size:12px; background:#374151; color:white; padding:8px; border-radius:6px; margin-top:4px;">' + String(x.text).replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</pre></details>').join('');
+  }
+  function markReportDone() {
+    const out = document.getElementById('report-output').value;
+    if(!out) return alert('先に「テキスト生成」を押してください。');
+    if(!confirm('この内容で報告済みにしますか？（履歴に保存して、入力をクリアします）')) return;
+    pushHistory('ofc_report_history_v1', out);
+    renderHistory('ofc_report_history_v1', 'report-history');
+    clearReportInputs(true);
+    alert('報告済みにしました。入力はクリアされています。');
+  }
+  function clearDailyInputs(skipConfirm=false) {
+    if(!skipConfirm && !confirm('日報の入力をすべてクリアしますか？')) return;
+    DAILY_FIELDS.forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+    document.querySelectorAll('.dr-store-chk').forEach(cb => { cb.checked = false; });
+    genPhotos = []; renderGenPhotos();
+    document.getElementById('dr-final-output').value = '';
+    try { localStorage.removeItem('ofc_daily_draft_v1'); } catch(e) {}
+  }
+  function markDailyDone() {
+    const out = document.getElementById('dr-final-output').value;
+    if(!out) return alert('先に「日報テキストを生成」を押してください。');
+    if(!confirm('この内容で報告済みにしますか？（履歴に保存して、入力をクリアします）')) return;
+    pushHistory('ofc_daily_history_v1', out);
+    renderHistory('ofc_daily_history_v1', 'daily-history');
+    clearDailyInputs(true);
+    alert('報告済みにしました。入力はクリアされています。');
+  }
 
   function copyText(id) { const el = document.getElementById(id); if(!el.value) return; el.select(); document.execCommand('copy'); alert("テキストをコピーしました！"); }
 </script>
